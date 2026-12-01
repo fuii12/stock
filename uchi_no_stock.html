@@ -1,0 +1,799 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>うちのストック Pro</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📦</text></svg>">
+<!-- バーコード読み取りライブラリ（読み込みにはネット接続が必要） -->
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
+<style>
+:root { --bg:#fff; --fg:#262730; --sub:#6b6f7b; --card:#fff; --line:#e3e4e8; --accent:#ff4b4b; --info:#e8f1fd; --warn:#fff6d6; --ok:#e4f6e9; --ng:#fde8e8; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#0e1117; --fg:#fafafa; --sub:#a3a8b8; --card:#171b24; --line:#303442; --info:#16283f; --warn:#3a3214; --ok:#14301f; --ng:#3a1a1c; }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",Meiryo,sans-serif; line-height:1.6; }
+main { max-width:760px; margin:0 auto; padding:24px 16px 48px; }
+h1 { margin:8px 0 0; font-size:1.9rem; }
+h3, h4 { margin:12px 0 8px; }
+hr { border:0; border-top:1px solid var(--line); margin:20px 0; }
+.sub { color:var(--sub); font-size:.85rem; }
+label { display:block; margin:8px 0; font-size:.9rem; }
+input:not([type=checkbox]):not([type=radio]), select { display:block; width:100%; margin-top:4px; padding:10px 12px; font-size:16px; border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--fg); }
+label.inline { display:inline-flex; gap:6px; align-items:center; margin-right:16px; }
+button, .btn { width:100%; min-height:46px; border-radius:14px; font-weight:700; font-size:.95rem; border:1px solid var(--line); background:var(--card); color:var(--fg); cursor:pointer; box-shadow:0 2px 6px rgba(0,0,0,.04); transition:all .2s; margin:4px 0; padding:6px 12px; }
+button:hover:not(:disabled) { transform:translateY(-2px); box-shadow:0 6px 16px rgba(0,0,0,.1); }
+button:disabled { opacity:.4; cursor:not-allowed; }
+button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+button.small { width:auto; min-height:30px; font-size:.75rem; border-radius:10px; margin:2px; }
+.card { border:1px solid var(--line); border-radius:16px; padding:16px; margin:10px 0; background:var(--card); box-shadow:0 4px 12px rgba(0,0,0,.03); }
+.row { display:flex; gap:10px; align-items:center; }
+.row > * { flex:1; min-width:0; }
+.row > .grow { flex:3; }
+.box { padding:12px 16px; border-radius:12px; margin:10px 0; background:var(--info); }
+.box.warn { background:var(--warn); } .box.ok { background:var(--ok); } .box.ng { background:var(--ng); }
+.err { color:var(--accent); font-weight:700; }
+.err:empty { display:none; }
+.account { display:flex; gap:12px; align-items:center; }
+.account .btn, .account button { width:auto; }
+.avatar { width:56px; height:56px; border-radius:50%; object-fit:cover; background:var(--info); display:grid; place-items:center; font-size:28px; flex:none; }
+.metrics { display:flex; gap:16px; }
+.metric { flex:1; }
+.metric b { display:block; font-size:2rem; }
+.pulse b { animation:pulse .4s ease-in-out; }
+@keyframes pulse { 50% { transform:scale(1.08); color:#ff4b4b; } }
+nav { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+nav button { width:auto; flex:1 0 auto; min-height:40px; }
+nav button.on { border-color:var(--accent); color:var(--accent); }
+#toasts { position:fixed; top:12px; right:12px; left:12px; display:flex; flex-direction:column; align-items:flex-end; gap:8px; pointer-events:none; z-index:20; }
+.toast { background:#262730; color:#fff; padding:12px 18px; border-radius:12px; animation:slide .4s ease-out; box-shadow:0 4px 15px rgba(0,0,0,.3); }
+.toast.line { background:linear-gradient(135deg,#06c755,#00b900); font-weight:700; }
+@keyframes slide { from { opacity:0; transform:translateY(-20px); } }
+.balloon { position:fixed; bottom:-80px; font-size:48px; pointer-events:none; z-index:15; animation:rise 3s ease-in forwards; }
+@keyframes rise { to { transform:translateY(-120vh); } }
+.chat { height:380px; overflow-y:auto; border:1px solid var(--line); border-radius:16px; padding:12px; }
+.msg { margin-bottom:12px; }
+.msg.me { text-align:right; }
+.bubble { display:inline-block; max-width:80%; padding:8px 12px; border-radius:12px; text-align:left; background:#f1f0f0; color:#222; white-space:pre-wrap; overflow-wrap:anywhere; }
+.me .bubble { background:#dcf8c6; }
+.bubble.del { background:#f8f9fa; color:#888; font-style:italic; }
+.quote { display:inline-block; border-left:3px solid #06c755; padding:2px 8px; margin:2px 0; font-size:.85rem; background:#fafafa; color:#555; max-width:80%; text-align:left; }
+.msg img { max-width:200px; border-radius:10px; }
+#reader { max-width:480px; margin:8px auto; }
+summary { cursor:pointer; font-weight:700; }
+</style>
+</head>
+<body>
+<div id="toasts"></div>
+<main id="app"><noscript>JavaScriptを有効にしてください。</noscript></main>
+<div id="fileReader" hidden></div>
+
+<script>
+"use strict";
+/* ===== 設定 ===== */
+const SIGNUP_CLOSED = false;          // true にすると2人目以降の新規登録を締め切る
+const INACTIVITY_TIMEOUT = 1800 * 1000; // 30分
+const LOCATIONS = ["パントリー", "冷蔵庫", "洗面所", "その他"];
+const TABS = ["📷 スキャン", "📋 在庫一覧", "🛒 買出し", "➕ 登録", "✏️ 編集", "💬 チャット", "⚙️ 設定"];
+const DB_KEY = "uchiNoStock.db", SESSION_KEY = "uchiNoStock.session";
+
+/* ===== データ保存（localStorage） ===== */
+const emptyDb = () => ({ seq: 0, users: [], items: [], messages: [], presence: {} });
+function loadDb() {
+  const raw = localStorage.getItem(DB_KEY);
+  return raw ? JSON.parse(raw) : emptyDb();
+}
+/* 読み込み→変更→保存をまとめて行う（別タブの変更を上書きしないため） */
+function mutate(fn) {
+  const db = loadDb();
+  const result = fn(db);
+  try { localStorage.setItem(DB_KEY, JSON.stringify(db)); }
+  catch (e) { toast("⚠️ 保存できません。ブラウザの保存容量が不足しています。"); throw e; }
+  return result;
+}
+
+/* ===== 状態 ===== */
+let session = null;
+try { session = JSON.parse(sessionStorage.getItem(SESSION_KEY)); } catch (e) {}
+const ui = { kw: "", loc: "", onlyLow: false, sortExp: false, editId: null, authTab: "login",
+             scanMode: "camera", prevTotal: null, prevAlert: null, dirty: false };
+let scanner = null, scanToken = 0;
+
+const $ = (s, root = document) => root.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const saveSession = () => session ? sessionStorage.setItem(SESSION_KEY, JSON.stringify(session)) : sessionStorage.removeItem(SESSION_KEY);
+const me = (db = loadDb()) => db.users.find(u => u.id === session.uid);
+const userById = (db, id) => db.users.find(u => u.id === id);
+const isMine = () => session.uid === session.viewing;
+const settings = () => ({ title: "うちのストック", emoji: "📦", threshold: 1, notify: false, ...me()?.settings });
+const roomItems = (db = loadDb()) => db.items.filter(i => i.userId === session.viewing);
+const pad = n => String(n).padStart(2, "0");
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
+const stamp = () => { const d = new Date(); return `${pad(d.getMonth()+1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const statusOf = q => q === 0 ? ["🔴", "なし"] : q <= settings().threshold ? ["🟡", "あと少し"] : ["🟢", "たっぷり"];
+const toQty = v => Math.max(0, Math.floor(Number(v) || 0));
+const options = (list, selected) => list.map(v => `<option ${v === selected ? "selected" : ""}>${esc(v)}</option>`).join("");
+
+function toast(msg, line = false) {
+  const el = document.createElement("div");
+  el.className = "toast" + (line ? " line" : "");
+  el.textContent = line ? `💬 新着通知: ${msg}` : msg;
+  $("#toasts").append(el);
+  setTimeout(() => el.remove(), 4000);
+}
+function balloons() {
+  for (let i = 0; i < 14; i++) {
+    const b = document.createElement("div");
+    b.className = "balloon"; b.textContent = "🎈";
+    b.style.left = Math.random() * 95 + "vw";
+    b.style.animationDelay = Math.random() * 0.8 + "s";
+    document.body.append(b);
+    setTimeout(() => b.remove(), 4200);
+  }
+}
+const formError = (form, msg) => { $(".err", form).textContent = msg; };
+
+/* ===== パスワード（PBKDF2：Python版と同じ方式） ===== */
+const toHex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+const newSalt = () => toHex(crypto.getRandomValues(new Uint8Array(16)));
+async function hashPw(password, saltHex) {
+  if (!crypto.subtle) throw new Error("この開き方ではログインできません。https か localhost、またはファイルを直接開いてください。");
+  const salt = new Uint8Array(saltHex.match(/../g).map(h => parseInt(h, 16)));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  return toHex(await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: 200000, hash: "SHA-256" }, key, 256));
+}
+
+/* ===== 画像の縮小（保存容量の節約） ===== */
+function shrinkImage(file, max, square = false) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const side = Math.min(img.width, img.height);
+      const sw = square ? side : img.width, sh = square ? side : img.height;
+      const scale = Math.min(1, max / Math.max(sw, sh));
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(sw * scale)); c.height = Math.max(1, Math.round(sh * scale));
+      const g = c.getContext("2d");
+      g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL("image/jpeg", 0.75));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("画像を読み込めません。")); };
+    img.src = url;
+  });
+}
+
+/* ===== ログイン管理 ===== */
+function login(uid) {
+  session = { uid, viewing: uid, tab: TABS[0], code: null, partner: null, replying: null, lastActive: Date.now() };
+  mutate(db => { db.presence[uid] = uid; });
+  Object.assign(ui, { kw: "", loc: "", onlyLow: false, sortExp: false, editId: null, prevTotal: null, prevAlert: null });
+  saveSession(); render();
+}
+async function logout(message) {
+  await stopCamera();
+  if (session) mutate(db => { delete db.presence[session.uid]; });
+  session = null; saveSession(); render();
+  if (message) toast(message);
+}
+/* 期限切れなら true */
+function checkTimeout() {
+  if (session && Date.now() - session.lastActive > INACTIVITY_TIMEOUT) {
+    logout("⚠️ 一定期間操作がなかったため、セキュリティ上ログアウトしました。");
+    return true;
+  }
+  return false;
+}
+/* キックされていたら自分の部屋へ戻す */
+function checkRoom() {
+  if (!isMine() && loadDb().presence[session.uid] !== session.viewing) {
+    session.viewing = session.uid; session.code = null; saveSession();
+    toast("🚪 部屋から退室しました");
+    return true;
+  }
+  return false;
+}
+
+function renderAuth() {
+  const n = loadDb().users.length;
+  const open = n === 0 || !SIGNUP_CLOSED;
+  const isLogin = ui.authTab === "login";
+  $("#app").innerHTML = `
+    <h1>📦 うちのストック</h1>
+    ${n === 0 ? `<div class="box">まだ登録している人がいません。最初の1人目は「新規登録」から作成してください。</div>` : ""}
+    <nav><button data-act="authTab" data-v="login" class="${isLogin ? "on" : ""}">ログイン</button>
+         <button data-act="authTab" data-v="signup" class="${isLogin ? "" : "on"}">新規登録</button></nav>
+    ${isLogin ? `
+      <form class="card" data-form="login">
+        <label>ユーザー名<input name="user" autocomplete="username" required></label>
+        <label>パスワード<input name="pw" type="password" autocomplete="current-password" required></label>
+        <p class="err"></p><button class="primary">ログイン</button>
+      </form>` : !open ? `<div class="box warn">現在、新規登録は締め切っています。</div>` : `
+      <form class="card" data-form="signup">
+        <label>ユーザー名 (2~20文字・空白なし)<input name="user" autocomplete="username"></label>
+        <label>パスワード (8文字以上)<input name="pw" type="password" autocomplete="new-password"></label>
+        <label>パスワード(確認)<input name="pw2" type="password" autocomplete="new-password"></label>
+        <p class="err"></p><button class="primary">登録する</button>
+      </form>`}`;
+}
+
+/* ===== 共通画面 ===== */
+async function render() {
+  await stopCamera();
+  if (!session || !loadDb().users.some(u => u.id === session.uid)) { session = null; saveSession(); return renderAuth(); }
+  checkRoom();
+  $("#app").innerHTML = `<div id="header"></div><div id="view"></div>`;
+  renderHeader(); renderView();
+}
+
+function renderHeader() {
+  const db = loadDb(), u = me(db), s = settings(), host = userById(db, session.viewing)?.username ?? "不明";
+  const rows = roomItems(db), total = rows.length, alerts = rows.filter(r => r.quantity <= s.threshold).length;
+  const tChanged = ui.prevTotal !== null && ui.prevTotal !== total;
+  const aChanged = ui.prevAlert !== null && ui.prevAlert !== alerts;
+  ui.prevTotal = total; ui.prevAlert = alerts;
+  $("#header").innerHTML = `
+    <div class="card account">
+      ${u.avatar ? `<img class="avatar" src="${esc(u.avatar)}" alt="アバター">` : `<div class="avatar">👤</div>`}
+      <div style="flex:1">ログイン中: <b>${esc(u.username)}</b></div>
+      <button data-act="logout">ログアウト</button>
+    </div>
+    ${isMine() ? "" : `<div class="box warn">👀 ゲスト閲覧中: <b>${esc(host)}</b>さんの部屋（変更はできません）
+      <button data-act="goHome">自分の部屋に戻る</button></div>`}
+    <h1>${esc(s.emoji)} ${isMine() ? "" : esc(host) + "の"}${esc(s.title)}</h1>
+    <div class="sub">バーコードでスマートに家庭内在庫・買い出し管理</div>
+    <div class="box">👥 <b>ルーム共有スペース</b>: 現在 <b>${esc(host)}</b> の部屋にいます [ホスト: ${esc(host)}]</div>
+    <div class="metrics">
+      <div class="metric ${tChanged ? "pulse" : ""}">登録品目数<b>${total} 品目</b></div>
+      <div class="metric ${aChanged ? "pulse" : ""}">要補充・切れかけ<b>${alerts} 件</b></div>
+    </div><hr>
+    <nav>${TABS.map(t => `<button data-act="tab" data-v="${t}" class="${t === session.tab ? "on" : ""}">${t}</button>`).join("")}</nav>`;
+}
+
+function renderView() {
+  ui.dirty = false;
+  const views = [viewScan, viewStock, viewBuy, viewAdd, viewEdit, viewChat, viewSettings];
+  views[Math.max(0, TABS.indexOf(session.tab))]($("#view"));
+}
+async function refresh() { await stopCamera(); renderHeader(); renderView(); }
+
+/* ===== 在庫操作 ===== */
+function adjust(id, delta) {
+  if (!isMine()) return;
+  const result = mutate(db => {
+    const it = db.items.find(i => i.id === id && i.userId === session.uid);
+    if (!it) return null;
+    const old = it.quantity;
+    it.quantity = Math.max(0, old + delta);
+    return { name: it.name, out: old > 0 && it.quantity === 0 };
+  });
+  if (result?.out) {
+    const msg = `⚠️【在庫切れ通知】「${result.name}」の在庫がなくなりました！買出しリストを確認してください。`;
+    toast(msg);
+    if (settings().notify && window.Notification?.permission === "granted") {
+      try { new Notification("うちのストック", { body: msg }); } catch (e) { /* 一部スマホは非対応 */ }
+    }
+  }
+}
+const janUsed = (db, jan, exceptId) => jan && db.items.some(i => i.userId === session.uid && i.jan === jan && i.id !== exceptId);
+function addItem(name, qty, loc, jan, exp) {
+  if (!isMine()) return false;
+  return mutate(db => {
+    if (janUsed(db, jan)) return false;
+    db.items.push({ id: ++db.seq, userId: session.uid, name, quantity: toQty(qty), location: loc, jan: jan || null, exp: exp || null });
+    return true;
+  });
+}
+
+/* ===== 📷 スキャン ===== */
+function viewScan(el) {
+  const guest = isMine() ? "" : `<div class="box">※ゲスト閲覧モードのため、スキャン登録・在庫操作はできません。</div>`;
+  if (session.code === null) {
+    const cam = ui.scanMode === "camera";
+    el.innerHTML = `${guest}<h4>① コードを読み取る</h4>
+      <label class="inline"><input type="radio" name="mode" data-change="scanMode" value="camera" ${cam ? "checked" : ""}>カメラ</label>
+      <label class="inline"><input type="radio" name="mode" data-change="scanMode" value="image" ${cam ? "" : "checked"}>画像を選ぶ</label>
+      ${cam ? `<div class="sub">バーコードにかざすと自動で読み取ります。</div>
+               <button data-act="startCamera">📷 カメラを起動</button><div id="reader"></div>`
+            : `<input type="file" accept="image/*" data-change="scanImage">`}
+      <p class="err" id="scanErr"></p><hr><h4>番号を手入力する</h4>
+      <form data-form="manual"><label>バーコード番号を入力<input name="code" inputmode="numeric" placeholder="例: 4901330..."></label>
+      <button class="primary">この番号で検索</button></form>`;
+    return;
+  }
+  const code = session.code, it = roomItems().find(i => i.jan === code);
+  let body;
+  if (it) {
+    const [emoji, label] = statusOf(it.quantity);
+    body = `<div class="card"><h3>${esc(it.name)}</h3>
+      <div>${emoji} <b>${label}</b> (残り <b>${it.quantity}</b> 個) / 📍 ${esc(it.location || "-")}</div>
+      ${it.exp ? `<div class="sub">⏳ 賞味期限: ${esc(it.exp)}</div>` : ""}
+      ${isMine() ? `<div class="row">
+          <button data-act="adjust" data-id="${it.id}" data-v="-1" ${it.quantity === 0 ? "disabled" : ""}>1つ使った</button>
+          <button class="primary" data-act="adjust" data-id="${it.id}" data-v="1">+1つ補充</button></div>`
+        : `<div class="sub">※ゲストのため操作できません</div>`}</div>`;
+  } else {
+    body = `<div class="box warn">このコードはまだ登録されていません。</div><div id="suggest"></div>
+      ${isMine() ? `<form class="card" data-form="scanRegister">
+        <label>品名<input name="name"></label>
+        <label>初期在庫数<input name="qty" type="number" min="0" value="1"></label>
+        <label>保管場所<select name="loc">${options(LOCATIONS)}</select></label>
+        <label>賞味/消費期限 (任意)<input name="exp" type="date"></label>
+        <p class="err"></p><button class="primary">この内容で登録</button></form>` : ""}`;
+  }
+  el.innerHTML = `${guest}<h4>② 結果</h4><div class="sub">読み取ったコード: ${esc(code)}</div>${body}
+    <button data-act="scanReset">🔄 別のコードを読み取る</button>`;
+  if (!it && /^(\d{8}|\d{12,14})$/.test(code)) suggestName(code);
+}
+
+const nameCache = new Map();
+async function suggestName(code) {
+  const box = $("#suggest");
+  let name = nameCache.get(code);
+  if (name === undefined) {
+    box.innerHTML = `<div class="sub">商品名を照会中...</div>`;
+    try {
+      const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 15000);
+      const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_ja`, { signal: ctrl.signal });
+      clearTimeout(timer);
+      const data = res.ok ? await res.json() : null;
+      name = data?.status === 1 ? (data.product?.product_name_ja || data.product?.product_name || "").trim() : "";
+      if (res.ok || res.status === 404) nameCache.set(code, name);
+    } catch (e) { name = ""; }
+  }
+  if (!box.isConnected) return; // 画面が切り替わっていたら何もしない
+  box.innerHTML = name ? `<div class="box ok">🔍 外部DBの候補: <b>${esc(name)}</b></div>` : "";
+  const input = $('form[data-form="scanRegister"] input[name="name"]');
+  if (name && input && !input.value) input.value = name;
+}
+
+function foundCode(code) { session.code = code; saveSession(); refresh(); }
+async function startCamera(btn) {
+  if (!window.Html5Qrcode) { $("#scanErr").textContent = "⚠️ 読み取りライブラリを読み込めません。ネット接続を確認するか、手入力をご利用ください。"; return; }
+  btn.disabled = true;
+  const token = ++scanToken, s = new Html5Qrcode("reader");
+  try {
+    await s.start({ facingMode: "environment" },
+      { fps: 10, qrbox: (w, h) => ({ width: Math.max(50, Math.floor(w * 0.85)), height: Math.max(50, Math.floor(h * 0.5)) }) },
+      text => { if (token === scanToken) foundCode(text); }, () => {});
+    if (token !== scanToken) { await s.stop(); s.clear(); return; }  // 起動中に画面を移動した場合
+    scanner = s; btn.hidden = true;
+  } catch (e) {
+    btn.disabled = false;
+    const err = $("#scanErr");
+    if (err) err.textContent = "⚠️ カメラを起動できません。カメラの使用許可を確認するか、画像・手入力をご利用ください。";
+  }
+}
+async function stopCamera() {
+  scanToken++;
+  const s = scanner; scanner = null;
+  if (s) { try { await s.stop(); s.clear(); } catch (e) {} }
+}
+
+/* ===== 📋 在庫一覧 ===== */
+function viewStock(el) {
+  const rows = roomItems(), th = settings().threshold;
+  const locs = [...new Set([...LOCATIONS, ...rows.map(r => r.location).filter(Boolean)])];
+  if (!locs.includes(ui.loc)) ui.loc = "";
+  el.innerHTML = `<p>全 <b>${rows.length}</b> 品目 | 🔴 なし <b>${rows.filter(r => r.quantity === 0).length}</b> | 🟡 あと少し <b>${rows.filter(r => r.quantity > 0 && r.quantity <= th).length}</b></p>
+    ${!rows.length ? `<div class="box">まだ品目がありません。</div>` : `
+    <div class="row"><input class="grow" data-filter="kw" placeholder="品名で検索" aria-label="検索" value="${esc(ui.kw)}">
+      <select data-filter="loc" aria-label="場所" style="flex:2"><option value="">すべての場所</option>${options(locs, ui.loc)}</select></div>
+    <label class="inline"><input type="checkbox" data-filter="onlyLow" ${ui.onlyLow ? "checked" : ""}>要補充のみ表示</label>
+    <label class="inline"><input type="checkbox" data-filter="sortExp" ${ui.sortExp ? "checked" : ""}>賞味期限が近い順</label>
+    <div id="stockList"></div>`}`;
+  if (rows.length) renderStockList();
+}
+function renderStockList() {
+  const th = settings().threshold;
+  const rows = roomItems().filter(r =>
+    (!ui.kw || r.name.toLowerCase().includes(ui.kw.toLowerCase())) &&
+    (!ui.loc || r.location === ui.loc) && (!ui.onlyLow || r.quantity <= th));
+  if (ui.sortExp) rows.sort((a, b) => (a.exp || "9999-99-99").localeCompare(b.exp || "9999-99-99"));
+  $("#stockList").innerHTML = rows.map(r => {
+    const [emoji, label] = statusOf(r.quantity);
+    const exp = r.exp ? ` | ⏳ ${esc(r.exp)}${r.exp < today() ? " ⚠️(期限切れ)" : ""}` : "";
+    return `<div class="card row"><div class="grow"><b>${esc(r.name)}</b> ${emoji} ${label}
+      <div class="sub">残り ${r.quantity} 個 (${esc(r.location || "-")})${exp}</div></div>
+      ${isMine() ? `<button data-act="adjust" data-id="${r.id}" data-v="-1" aria-label="1つ減らす" ${r.quantity === 0 ? "disabled" : ""}>－</button>
+        <button data-act="adjust" data-id="${r.id}" data-v="1" aria-label="1つ増やす">＋</button>` : ""}</div>`;
+  }).join("") || `<div class="sub">条件に合う品目がありません。</div>`;
+}
+
+/* ===== 🛒 買出し ===== */
+function viewBuy(el) {
+  const db = loadDb(), host = userById(db, session.viewing)?.username;
+  const items = roomItems(db).filter(r => r.quantity <= settings().threshold);
+  el.innerHTML = `<h4>🛒 買い出しメモ (${esc(host)}さんの残り少ない品目)</h4>` +
+    (items.map(r => { const [emoji] = statusOf(r.quantity);
+      return `<div class="card row"><div class="grow"><b>${esc(r.name)}</b> (${emoji} 残り ${r.quantity} 個)
+        <div class="sub">📍 ${esc(r.location || "場所指定なし")}</div></div>
+        ${isMine() ? `<button class="primary" data-act="buy" data-id="${r.id}">🛒 補充</button>` : ""}</div>`;
+    }).join("") || `<div class="box ok">🎉 現在、補充が必要な商品はありません！</div>`);
+}
+
+/* ===== ➕ 登録 ===== */
+function viewAdd(el) {
+  if (!isMine()) { el.innerHTML = `<div class="box warn">⚠️ ゲスト閲覧中のため、商品の追加はできません。</div>`; return; }
+  el.innerHTML = `<h4>手入力で登録</h4>
+    <form class="card" data-form="add">
+      <label>品名<input name="name" placeholder="例: トイレットペーパー"></label>
+      <div class="row"><label>初期在庫数<input name="qty" type="number" min="0" value="1"></label>
+        <label>保管場所<select name="loc">${options(LOCATIONS)}</select></label></div>
+      <label>賞味/消費期限 (任意)<input name="exp" type="date"></label>
+      <label>バーコード/QRコード番号 (任意)<input name="jan"></label>
+      <p class="err"></p><button class="primary">追加する</button>
+    </form>
+    <details class="card"><summary>📄 CSVファイルから一括登録</summary>
+      <button data-act="sampleCsv">サンプルCSVをダウンロード</button>
+      <form data-form="csv"><label>CSVファイルを選択（UTF-8）<input name="file" type="file" accept=".csv"></label>
+      <p class="err"></p><button class="primary">インポートを実行</button></form>
+    </details>`;
+}
+function parseCsv(text) {
+  const rows = []; let row = [], cell = "", quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c !== '"') cell += c; else if (text[i+1] === '"') { cell += '"'; i++; } else quoted = false;
+    } else if (c === '"' && cell === "") quoted = true;
+    else if (c === ",") { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i+1] === "\n") i++;
+      row.push(cell); rows.push(row); row = []; cell = "";
+    } else cell += c;
+  }
+  if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+function downloadSample() {
+  const text = "\ufeffname,quantity,location,jan_code\nトイレットペーパー,3,洗面所,\n牛乳,1,冷蔵庫,\n";
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+  a.download = "sample_items.csv"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/* ===== ✏️ 編集 ===== */
+function viewEdit(el) {
+  if (!isMine()) { el.innerHTML = `<div class="box warn">⚠️ ゲスト閲覧中のため、編集・削除はできません。</div>`; return; }
+  const rows = roomItems();
+  if (!rows.length) { el.innerHTML = `<div class="box">編集できる品目がありません。</div>`; return; }
+  const it = rows.find(r => r.id === ui.editId) || rows[0];
+  ui.editId = it.id;
+  const locs = LOCATIONS.includes(it.location) || !it.location ? LOCATIONS : [...LOCATIONS, it.location];
+  el.innerHTML = `<label>編集する品目<select data-change="editSelect">${rows.map(r =>
+      `<option value="${r.id}" ${r.id === it.id ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>
+    <form class="card" data-form="edit">
+      <label>品名<input name="name" value="${esc(it.name)}"></label>
+      <div class="row"><label>在庫数<input name="qty" type="number" min="0" value="${it.quantity}"></label>
+        <label>保管場所<select name="loc">${options(locs, it.location)}</select></label></div>
+      <label>賞味/消費期限<input name="exp" type="date" value="${esc(it.exp)}"></label>
+      <label>バーコード/QRコード番号<input name="jan" value="${esc(it.jan)}"></label>
+      <p class="err"></p><button class="primary">保存する</button>
+    </form><hr>
+    <label class="inline"><input type="checkbox" data-change="delConfirm">この品目を削除することを確認しました</label>
+    <button id="delBtn" data-act="delete" disabled>削除する</button>`;
+}
+
+/* ===== 💬 チャット ===== */
+function viewChat(el) {
+  const others = loadDb().users.filter(u => u.id !== session.uid);
+  const head = `<h4>💬 メンバー間チャット (LINE風：返信・取消対応)</h4>`;
+  if (!others.length) { el.innerHTML = head + `<div class="box">他の登録ユーザーがまだいません。</div>`; return; }
+  if (!others.some(u => u.id === session.partner)) { session.partner = others[0].id; session.replying = null; saveSession(); }
+  el.innerHTML = `${head}
+    <label>チャットする相手を選択<select data-change="partner">${others.map(u =>
+      `<option value="${u.id}" ${u.id === session.partner ? "selected" : ""}>${esc(u.username)}</option>`).join("")}</select></label>
+    <div class="chat" id="chat"></div><div id="replyBar"></div>
+    <h4>スタンプを送る</h4>
+    <div class="row">${["👍","❤️","🔥","🛒","🙏"].map(s => `<button data-act="stamp" data-v="${s}">${s}</button>`).join("")}</div>
+    <form class="card" data-form="chat">
+      <input name="text" placeholder="例: 牛乳買ってきて！" aria-label="メッセージを入力" autocomplete="off">
+      <label>写真を添付 (LINE風画像送信)<input name="image" type="file" accept="image/*"></label>
+      <p class="err"></p><button class="primary">送信</button>
+    </form>`;
+  updateChat(true);
+}
+const preview = m => !m ? "（削除されたメッセージ）" : m.deleted ? "（取り消されたメッセージ）" : m.text || "（画像）";
+/* メッセージ欄だけ更新する（入力中の文章を消さないため） */
+function updateChat(toBottom = false) {
+  const box = $("#chat");
+  if (!box) return renderView();
+  const db = loadDb(), p = userById(db, session.partner);
+  const list = db.messages.filter(m => (m.from === session.uid && m.to === p.id) || (m.from === p.id && m.to === session.uid));
+  const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  const pos = box.scrollTop;
+  box.innerHTML = list.map(m => {
+    const mine = m.from === session.uid;
+    let body = `<span class="bubble del">メッセージが取り消されました</span>`;
+    if (!m.deleted) body =
+      (m.replyTo ? `<span class="quote">↩️ 返信: ${esc(preview(list.find(x => x.id === m.replyTo)))}</span><br>` : "") +
+      (m.text ? `<span class="bubble">${esc(m.text)}</span><br>` : "") +
+      (m.image ? `<img src="${esc(m.image)}" alt="添付画像"><br>` : "") +
+      `<button class="small" data-act="reply" data-id="${m.id}">↩️ 返信</button>` +
+      (mine ? `<button class="small" data-act="unsend" data-id="${m.id}">🗑️ 取消</button>` : "");
+    return `<div class="msg ${mine ? "me" : ""}"><div class="sub">${mine ? "あなた" : esc(p.username)} (${esc(m.at)})</div>${body}</div>`;
+  }).join("") || `<div class="sub">${esc(p.username)}さんとのメッセージはまだありません。</div>`;
+  box.scrollTop = toBottom || nearBottom ? box.scrollHeight : pos;
+  const target = list.find(m => m.id === session.replying);
+  $("#replyBar").innerHTML = target ? `<div class="box row"><div class="grow">↩️ 返信中: ${esc(preview(target))}</div>
+    <button data-act="cancelReply">✖ キャンセル</button></div>` : "";
+}
+function sendMessage(text, image) {
+  const name = mutate(db => {
+    db.messages.push({ id: ++db.seq, from: session.uid, to: session.partner, text, image, replyTo: session.replying, deleted: false, at: stamp() });
+    return userById(db, session.partner).username;
+  });
+  session.replying = null; saveSession(); updateChat(true);
+  return name;
+}
+
+/* ===== ⚙️ 設定 ===== */
+function viewSettings(el) {
+  const db = loadDb(), u = me(db), s = settings(), host = userById(db, session.viewing)?.username;
+  const members = db.users.filter(m => db.presence[m.id] === session.viewing);
+  const others = db.users.filter(m => m.id !== session.uid);
+  el.innerHTML = `<h4>👥 現在 ${esc(host)} の部屋にいるメンバー (共有スペース)</h4>
+    ${members.map(m => {
+      const isHost = m.id === session.viewing, mine = m.id === session.uid;
+      return `<div class="card row"><div class="grow">👤 <b>${esc(m.username)}</b> ${mine ? "(あなた)" : ""} ${isHost ? "[ホスト]" : "[ゲスト滞在中]"}</div>
+        ${mine ? "" : `<button data-act="startChat" data-id="${m.id}">💬 チャット開始</button>
+          ${isMine() || !isHost ? `<button data-act="kick" data-id="${m.id}">🚪 キックする</button>` : `<span class="sub">権限なし(謀反)</span>`}`}</div>`;
+    }).join("")}
+    <hr><h4>🚪 自分の部屋の公開設定 (合言葉/パスワード)</h4>
+    <form class="card" data-form="roomPw">
+      <div>現在の公開状態: <b>${u.roomPw ? "🔒 パスワード設定中（公開中）" : "🔓 非公開"}</b></div>
+      <label>新しい部屋の公開合言葉（空欄にすると非公開）<input name="pw" type="password" value="${esc(u.roomPw)}" autocomplete="off"></label>
+      <button>公開設定を保存</button></form>
+    <hr><h4>🔑 他の人の部屋に入る (合言葉入室)</h4>
+    <form class="card" data-form="enterRoom">
+      <label>入室したいユーザーを選択<select name="uid">${others.map(o => `<option value="${o.id}">${esc(o.username)}</option>`).join("") || `<option value="">ユーザーがいません</option>`}</select></label>
+      <label>部屋の公開パスワード（合言葉）を入力<input name="pw" type="password" autocomplete="off"></label>
+      <p class="err"></p><button class="primary">部屋に入る</button></form>
+    <hr><h4>🎨 アプリのカスタマイズ (遊び心設定)</h4>
+    <form class="card" data-form="custom">
+      <label>アプリのタイトル<input name="title" value="${esc(s.title)}"></label>
+      <label>タイトルのアイコン絵文字<input name="emoji" value="${esc(s.emoji)}"></label>
+      <label>「あと少し」と判定する残り個数の基準<input name="threshold" type="number" min="1" step="1" value="${s.threshold}"></label>
+      <button class="primary">設定を反映する</button></form>
+    ${!isMine() ? "" : `
+    <hr><h4>👤 プロフィール・アイコン変更</h4>
+    <form class="card" data-form="avatar">
+      <label>新しいアバター画像を選択<input name="file" type="file" accept="image/*"></label>
+      <p class="err"></p><button>アイコンを更新</button></form>
+    <hr><h4>🔑 パスワード変更</h4>
+    <form class="card" data-form="password">
+      <label>現在のパスワード<input name="old" type="password" autocomplete="current-password"></label>
+      <label>新しいパスワード (8文字以上)<input name="pw" type="password" autocomplete="new-password"></label>
+      <label>新しいパスワード (確認)<input name="pw2" type="password" autocomplete="new-password"></label>
+      <p class="err"></p><button>パスワードを変更</button></form>
+    <hr><h4>🔔 在庫切れ通知</h4>
+    <div class="card"><div class="sub">LINE Notifyはサービス終了のため、ブラウザ通知に置き換えています。画面内の通知は常に表示されます。</div>
+      <button data-act="toggleNotify">${s.notify ? "ブラウザ通知をオフにする" : "ブラウザ通知をオンにする"}</button></div>`}`;
+}
+function saveSettings(patch) {
+  mutate(db => { const u = me(db); u.settings = { ...u.settings, ...patch }; });
+}
+
+/* ===== ボタン操作 ===== */
+const actions = {
+  authTab: d => { ui.authTab = d.v; renderAuth(); },
+  logout: () => logout(),
+  goHome: () => { mutate(db => { db.presence[session.uid] = session.uid; }); session.viewing = session.uid; session.code = null; saveSession(); toast("🚪 自分の部屋に戻りました"); refresh(); },
+  tab: d => { session.tab = d.v; saveSession(); refresh(); },
+  adjust: d => { adjust(Number(d.id), Number(d.v)); renderHeader(); session.tab === TABS[1] ? renderStockList() : renderView(); },
+  buy: d => { const id = Number(d.id), name = roomItems().find(i => i.id === id)?.name; adjust(id, 1); toast(`「${name}」を1つ補充しました`); refresh(); },
+  startCamera: (d, btn) => startCamera(btn),
+  scanReset: () => { session.code = null; saveSession(); refresh(); },
+  sampleCsv: downloadSample,
+  delete: () => {
+    if (!isMine()) return;
+    const name = mutate(db => {
+      const i = db.items.findIndex(x => x.id === ui.editId && x.userId === session.uid);
+      return i < 0 ? null : db.items.splice(i, 1)[0].name;
+    });
+    if (name !== null) toast(`「${name}」を削除しました`);
+    refresh();
+  },
+  reply: d => { session.replying = Number(d.id); saveSession(); updateChat(); },
+  cancelReply: () => { session.replying = null; saveSession(); updateChat(); },
+  unsend: d => { mutate(db => { const m = db.messages.find(x => x.id === Number(d.id) && x.from === session.uid); if (m) Object.assign(m, { deleted: true, text: "", image: null }); }); updateChat(); },
+  stamp: d => toast(`${sendMessage("スタンプ: " + d.v, null)}さんにスタンプを送信しました！`, true),
+  startChat: d => { session.partner = Number(d.id); session.replying = null; session.tab = TABS[5]; saveSession(); refresh(); },
+  kick: d => {
+    const id = Number(d.id);
+    if (id === session.viewing && !isMine()) { toast("⚠️ 謀反（ホストのキック）は許可されていません！"); return; }
+    const name = mutate(db => { db.presence[id] = id; return userById(db, id).username; });
+    toast(`🔨 ${name}さんを部屋から強制退室させました！`); refresh();
+  },
+  toggleNotify: async () => {
+    if (settings().notify) saveSettings({ notify: false });
+    else {
+      if (!window.Notification || await Notification.requestPermission() !== "granted") { toast("⚠️ このブラウザでは通知が許可されていません。"); return; }
+      saveSettings({ notify: true });
+    }
+    refresh();
+  },
+};
+
+/* ===== フォーム送信 ===== */
+const forms = {
+  async login(f, v) {
+    const u = loadDb().users.find(x => x.username.toLowerCase() === v.user.trim().toLowerCase());
+    const hash = await hashPw(v.pw, u ? u.salt : "00".repeat(16));
+    if (u && hash === u.hash) return login(u.id);
+    await new Promise(r => setTimeout(r, 1000));
+    formError(f, "ユーザー名またはパスワードが違います。");
+  },
+  async signup(f, v) {
+    const name = v.user.trim();
+    if (SIGNUP_CLOSED && loadDb().users.length) return formError(f, "現在、新規登録は締め切っています。");
+    if (name.length < 2 || name.length > 20 || /\s/.test(name)) return formError(f, "ユーザー名は2~20文字で空白不可です。");
+    if (v.pw.length < 8) return formError(f, "パスワードは8文字以上にしてください。");
+    if (v.pw !== v.pw2) return formError(f, "確認用パスワードが一致しません。");
+    const salt = newSalt(), hash = await hashPw(v.pw, salt);
+    const id = mutate(db => {
+      if (db.users.some(u => u.username.toLowerCase() === name.toLowerCase())) return null;
+      const u = { id: ++db.seq, username: name, salt, hash, avatar: null, roomPw: null, settings: {} };
+      db.users.push(u); return u.id;
+    });
+    if (id === null) return formError(f, "そのユーザー名は使われています。");
+    login(id); toast(`🎉 ようこそ、${name}さん！登録しました`);
+  },
+  manual(f, v) { if (v.code.trim()) foundCode(v.code.trim()); },
+  scanRegister(f, v) {
+    const name = v.name.trim();
+    if (!name) return formError(f, "品名を入力してください。");
+    if (!addItem(name, v.qty, v.loc, session.code, v.exp)) return formError(f, "登録に失敗しました。");
+    balloons(); toast(`🎉 「${name}」を登録しました！`); refresh();
+  },
+  add(f, v) {
+    const name = v.name.trim();
+    if (!name) return formError(f, "品名を入力してください。");
+    if (!addItem(name, v.qty, v.loc, v.jan.trim(), v.exp)) return formError(f, "そのバーコード番号は既に登録されています。");
+    balloons(); toast(`🎉 「${name}」を追加しました！`); refresh();
+  },
+  async csv(f) {
+    const file = f.elements.file.files[0];
+    if (!file) return formError(f, "CSVファイルを選択してください。");
+    const [head = [], ...body] = parseCsv((await file.text()).replace(/^\ufeff/, ""));
+    const keys = head.map(h => h.trim().toLowerCase());
+    if (!keys.includes("name")) return formError(f, "読み込み失敗: 1行目に name 列が必要です。");
+    let ok = 0, skip = 0;
+    for (const cells of body) {
+      const r = Object.fromEntries(keys.map((k, i) => [k, (cells[i] || "").trim()]));
+      if (!r.name) continue;
+      const qty = r.quantity ? Number(r.quantity) : 1;
+      if (Number.isInteger(qty) && addItem(r.name, qty, r.location || "その他", r.jan_code || "", null)) ok++; else skip++;
+    }
+    if (ok) balloons();
+    toast(`インポート完了: 成功 ${ok} 件 / スキップ ${skip} 件`); refresh();
+  },
+  edit(f, v) {
+    if (!isMine()) return;
+    const jan = v.jan.trim();
+    const ok = mutate(db => {
+      const it = db.items.find(x => x.id === ui.editId && x.userId === session.uid);
+      if (!it || janUsed(db, jan, it.id)) return false;
+      Object.assign(it, { name: v.name.trim() || it.name, quantity: toQty(v.qty), location: v.loc, exp: v.exp || null, jan: jan || null });
+      return true;
+    });
+    if (!ok) return formError(f, "そのバーコード番号は既に他の商品で使用されています。");
+    toast("情報を更新しました"); refresh();
+  },
+  async chat(f, v) {
+    const file = f.elements.image.files[0], text = v.text.trim(), partner = session.partner;
+    if (!text && !file) return;
+    const image = file ? await shrinkImage(file, 640) : null;
+    if (!session || session.partner !== partner || !f.isConnected) return;
+    const name = sendMessage(text, image);
+    f.reset(); ui.dirty = false;
+    toast(`${name}さんにメッセージを送信しました！`, true);
+  },
+  roomPw(f, v) { mutate(db => { me(db).roomPw = v.pw.trim() || null; }); toast("部屋の公開設定を更新しました！"); refresh(); },
+  enterRoom(f, v) {
+    const target = userById(loadDb(), Number(v.uid));
+    if (!target) return formError(f, "他のユーザーがいません。");
+    if (!target.roomPw) return formError(f, "この部屋はパスワードが設定されていないため入室できません。");
+    if (target.roomPw !== v.pw.trim()) return formError(f, "❌ 合言葉（パスワード）が間違っています。");
+    mutate(db => { db.presence[session.uid] = target.id; });
+    session.viewing = target.id; session.code = null; saveSession();
+    toast(`🎉 ${target.username}さんの部屋に入室しました！`); refresh();
+  },
+  custom(f, v) {
+    saveSettings({ title: v.title.trim() || "うちのストック", emoji: v.emoji.trim() || "📦", threshold: Math.max(1, toQty(v.threshold)) });
+    toast("設定を更新しました！"); refresh();
+  },
+  async avatar(f) {
+    const file = f.elements.file.files[0];
+    if (!file) return;
+    const data = await shrinkImage(file, 160, true);
+    mutate(db => { me(db).avatar = data; });
+    toast("プロフィールアイコンを更新しました！"); refresh();
+  },
+  async password(f, v) {
+    const u = me();
+    if (await hashPw(v.old, u.salt) !== u.hash) return formError(f, "現在のパスワードが間違っています。");
+    if (v.pw.length < 8) return formError(f, "8文字以上にしてください。");
+    if (v.pw !== v.pw2) return formError(f, "確認用パスワードが一致しません。");
+    const salt = newSalt(), hash = await hashPw(v.pw, salt);
+    mutate(db => { Object.assign(me(db), { salt, hash }); });
+    toast("パスワードを変更しました！"); refresh();
+  },
+};
+
+/* ===== 入力の切り替え ===== */
+const changes = {
+  scanMode: el => { ui.scanMode = el.value; refresh(); },
+  scanImage: async el => {
+    const file = el.files[0], err = $("#scanErr");
+    if (!file) return;
+    if (!window.Html5Qrcode) { err.textContent = "⚠️ 読み取りライブラリを読み込めません。手入力をご利用ください。"; return; }
+    try {
+      const text = await new Html5Qrcode("fileReader").scanFile(file, false);
+      if (el.isConnected) foundCode(text);
+    } catch (e) { err.textContent = "コードが見つかりませんでした。"; }
+  },
+  editSelect: el => { ui.editId = Number(el.value); renderView(); },
+  delConfirm: el => { $("#delBtn").disabled = !el.checked; },
+  partner: el => { session.partner = Number(el.value); session.replying = null; saveSession(); renderView(); },
+};
+
+/* ===== イベント ===== */
+/* 画面を表示する前に、期限切れ・キックを確認する */
+function guard() {
+  if (!session) return true;
+  if (checkTimeout()) return false;
+  session.lastActive = Date.now(); saveSession();
+  if (checkRoom()) { refresh(); return false; }
+  return true;
+}
+document.addEventListener("click", e => {
+  const btn = e.target.closest("[data-act]");
+  if (btn && guard()) actions[btn.dataset.act](btn.dataset, btn);
+});
+document.addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = e.target, btn = e.submitter;
+  if (!guard()) return;
+  const values = Object.fromEntries(new FormData(f));
+  if (btn) btn.disabled = true;
+  try { await forms[f.dataset.form](f, values); }
+  catch (err) { const p = $(".err", f); if (p) p.textContent = err.message; else toast(err.message); }
+  finally { if (btn) btn.disabled = false; }
+});
+function onInput(e) {
+  const el = e.target;
+  if (session) ui.dirty = true;
+  if (el.dataset.filter) {
+    ui[el.dataset.filter] = el.type === "checkbox" ? el.checked : el.value;
+    renderStockList();
+  }
+}
+document.addEventListener("input", onInput);
+document.addEventListener("change", e => {
+  const key = e.target.dataset.change;
+  if (key && guard()) changes[key](e.target);
+});
+document.addEventListener("keydown", () => { if (session && !checkTimeout()) { session.lastActive = Date.now(); saveSession(); } });
+setInterval(checkTimeout, 30000);
+
+/* 別のタブでの変更を反映する */
+window.addEventListener("storage", e => {
+  if (e.key !== DB_KEY && e.key !== null) return;
+  if (!session) return renderAuth();
+  if (!me()) return render();
+  if (checkRoom()) return refresh();
+  renderHeader();
+  if (session.tab === TABS[5]) updateChat();
+  else if (!ui.dirty && !scanner) renderView();
+});
+
+try { if (!checkTimeout()) render(); }
+catch (e) { $("#app").textContent = "起動に失敗しました: " + e.message; }
+</script>
+</body>
+</html>
